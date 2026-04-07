@@ -59,6 +59,13 @@ class MappingTable:
 
         return 0
 
+    def sort_table(self):
+        sorted_vpns = sorted(list(self.table.keys()))
+        entries = list(self.table.values())
+
+        self.table = dict(zip(sorted_vpns, entries))
+
+
     def swap_entry(self, vpn1, vpn2):
         self.table[vpn1], self.table[vpn2] = self.table[vpn2], self.table[vpn1]
 

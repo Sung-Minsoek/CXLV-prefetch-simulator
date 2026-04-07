@@ -43,8 +43,10 @@ class Cache:
         self.nr_flash_read = 0
         self.nr_flash_write = 0
         self.nr_prefetch = 0
-        
+        self.nr_evict = 0
+
         self.nr_hit = 0
+        self.nr_cache_pollution = 0
 
     def find_free_entry(self, index):        
         for way in range(len(self.cache[index])):
@@ -115,6 +117,8 @@ class Cache:
                 entry.dirty = False
                 entry.prefetched = False
 
+                self.nr_evict += 1
+
             if op == "read":
                 self.nr_flash_read += 1
                 self.total_latency += FLASH_READ_LATENCY
@@ -181,6 +185,7 @@ class Cache:
         print(f"  # Flash Read  :  {self.nr_flash_read}")
         print(f"  # Flash Write :  {self.nr_flash_write}")
         print(f"  # Prefetch    :  {self.nr_prefetch}")
+        print(f"  # Evict       :  {self.nr_evict}")
         print(f"  # Hit         :  {self.nr_hit}")
         print(f"  Total Latency :  {self.total_latency}")
 

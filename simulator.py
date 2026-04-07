@@ -10,7 +10,7 @@ MB = 1 << 20
 KB = 1 << 10
 
 MEM_SIZE = 16 * GB
-CACHE_SIZE = 128 * MB
+CACHE_SIZE = 50 * MB
 BASE_PAGE = 4 * KB
 HUGE_PAGE = 2 * MB
 WAYS = 4
@@ -20,31 +20,41 @@ LOGGING_PERIOD = 1000
 class MMU:
     def __init__(self, memory_size, cache_size, page_size, ways):
         self.mt = MappingTable(memory_size, page_size)
-        self.prefetcher = NextNLinePrefetcher(8, page_size)
+        self.prefetcher = NextNLinePrefetcher(8, BASE_PAGE)
         self.cache = Cache(cache_size, BASE_PAGE, ways, self.prefetcher)
         self.offset_mask = page_size - 1
 
         # For debug and analysis
         self.hit_ratio_log = []
 
-    def va_mask(self, va):
+    def get_vpn(self, va):
         return va & ~self.offset_mask
+    
+    def get_offset(self, va):
+        return va & self.offset_mask
+
+    def remove_base_page_offset(self, offset):
+        return offset & ~(BASE_PAGE - 1)
 
     # Just do mapping VA-PA
     def mmap(self, va):
-        vpn = self.va_mask(va)
+        vpn = self.get_vpn(va)
         mt_entry = self.mt.find(vpn)
         if mt_entry == None:
             self.mt.insert_table(vpn)
 
     def access(self, va, op):
-        vpn = self.va_mask(va)
+        vpn = self.get_vpn(va)
+        offset = self.get_offset(va)
+        offset = self.remove_base_page_offset(offset)
+
         mt_entry = self.mt.find(vpn)
         if mt_entry == None:        # Page Fault !!
             self.mt.insert_table(vpn)
             mt_entry = self.mt.find(vpn)
 
         pfn = mt_entry.pfn
+        pfn = pfn + offset
 
         self.cache.access(pfn, op)
 
@@ -108,28 +118,27 @@ if __name__ == "__main__":
 
     log_path = os.path.abspath(args.log_path)
 
-    mmu = MMU(MEM_SIZE, CACHE_SIZE, BASE_PAGE, WAYS)
+    #mmu = MMU(MEM_SIZE, CACHE_SIZE, BASE_PAGE, WAYS)
+    mmu = MMU(MEM_SIZE, CACHE_SIZE, HUGE_PAGE, WAYS)
 
     ''' Test '''
     nr_request = 0
 
     for va, op in parse(log_path):
-        nr_request += 1
-
         mmu.mmap(va)
+
+    #mmu.mt.shuffle_table()
+    mmu.mt.sort_table()
+    mmu.debug_show_mapping_table(show_briefly=True)
+    #mmu.debug_show_mapping_table(show_briefly=False)
+
+    for va, op in parse(log_path):
+        nr_request += 1
+        
         mmu.access(va, op)
-    
+
         if nr_request % LOGGING_PERIOD == 1:
             mmu.debug_logging_hit_ratio(nr_request)
- 
-    #mmu.mt.shuffle_table()
-    mmu.debug_show_mapping_table(show_briefly=True)
-
-    #for va, op in parse(log_path):
-    #    mmu.access(va, op)
-
-    #    if nr_request % LOGGING_PERIOD == 1:
-    #        mmu.debug_logging_hit_ratio(nr_request)
         
     mmu.debug_show_cache_total_performance()
     #mmu.debug_show_cache_all()

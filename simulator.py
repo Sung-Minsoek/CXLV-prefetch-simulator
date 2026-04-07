@@ -1,0 +1,154 @@
+import os
+import argparse
+
+from cache import *
+from mapping import *
+
+GB = 1 << 30
+MB = 1 << 20
+KB = 1 << 10
+
+MEM_SIZE = 4 * GB
+CACHE_SIZE = 512 * MB
+BASE_PAGE = 4 * KB
+HUGE_PAGE = 2 * MB
+WAYS = 4
+
+LOGGING_PERIOD = 1000
+
+class MMU:
+    def __init__(self, memory_size, cache_size, page_size, ways):
+        self.mt = MappingTable(memory_size, page_size)
+        self.cache = Cache(cache_size, BASE_PAGE, ways)
+        self.offset_mask = page_size - 1
+
+        # For debug and analysis
+        self.hit_ratio_log = []
+
+    def va_mask(self, va):
+        return va & ~self.offset_mask
+
+    # Just do mapping VA-PA
+    def mmap(self, va):
+        vpn = self.va_mask(va)
+        mt_entry = self.mt.find(vpn)
+        if mt_entry == None:
+            self.mt.insert_table(vpn)
+
+    def access(self, va, op):
+        vpn = self.va_mask(va)
+        mt_entry = self.mt.find(vpn)
+        if mt_entry == None:        # Page Fault !!
+            self.mt.insert_table(vpn)
+            mt_entry = self.mt.find(vpn)
+
+        pfn = mt_entry.pfn
+
+        self.cache.access(pfn, op)
+
+    def debug_logging_hit_ratio(self, nr_request):
+        hit_ratio = self.cache.nr_hit / nr_request
+        self.hit_ratio_log.append(hit_ratio)
+
+    def debug_show_mapping_table(self):
+        self.mt.debug_show_table()
+
+    def debug_show_cache(self, va):
+        vpn = va_mask(va)
+        mt_entry = self.mt.find(vpn)
+        if mt_entry == None:
+            print("Error: No mapping 0x{va:x}")
+
+        pfn = mt_entry.pfn
+
+        self.cache.debug_show_cache_set(pfn)
+
+    def debug_show_cache_all(self):
+        self.cache.debug_show_cache_set_all()
+
+    def debug_show_cache_total_performance(self):
+        self.cache.debug_show_statistics_all()
+
+    def debug_show_log_hit_ratio(self):
+        print("====== Hit Ratio ======")
+
+        for index in range(len(self.hit_ratio_log)):
+            hit_ratio = self.hit_ratio_log[index]
+            print(f"{index * LOGGING_PERIOD}: {hit_ratio:.2f}")
+
+
+def parse(file_path):
+    with open(file_path, 'r') as file:
+        for line in file:
+            row = line.strip().split()
+
+            if len(row) >= 3:
+                if "all_loads" in line:
+                    op = "read"
+                elif "all_stores" in line:
+                    op = "write"
+                else:
+                    continue
+
+                __addr = row[-1]
+
+                try:
+                    addr = int(__addr, 16)
+                    yield addr, op
+                except ValueError:
+                    continue
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("log_path")
+
+    args = parser.parse_args()
+
+    log_path = os.path.abspath(args.log_path)
+
+    mmu = MMU(MEM_SIZE, CACHE_SIZE, BASE_PAGE, WAYS)
+
+    ''' Test '''
+    nr_request = 0
+
+    for va, op in parse(log_path):
+        nr_request += 1
+
+        print(f"{nr_request}")
+
+        mmu.mmap(va)
+ 
+    #mmu.mt.shuffle_table()
+    mmu.debug_show_mapping_table()
+
+    #for va, op in parse(log_path):
+    #    mmu.access(va, op)
+
+    #    if nr_request % LOGGING_PERIOD == 1:
+    #        mmu.debug_logging_hit_ratio(nr_request)
+        
+    #mmu.debug_show_cache_total_performance()
+    #mmu.debug_show_cache_all()
+    #mmu.debug_show_log_hit_ratio()
+    #mmu.cache.debug_show_cache_status()
+
+    ''' Simulating Start '''
+    #for addr in parse(log_path):
+    #mmu.access(0x1000, "read")
+    #mmu.access(0x2000, "read")
+    #mmu.access(0x3000, "read")
+
+    #mmu.debug_show_mapping_table()
+    #mmu.debug_show_cache(0x1000)
+    #mmu.debug_show_cache(0x2000)
+    #mmu.debug_show_cache(0x3000)
+
+    #mmu.debug_show_cache_total_performance()
+
+    ''' Mapping Start '''
+    #mmu.mmap(0x1000)
+    #mmu.mmap(0x2000)
+    #mmu.mmap(0x3000)
+    #mmu.mmap(0x4000)
+
+    #mmu.debug_show_mapping_table()

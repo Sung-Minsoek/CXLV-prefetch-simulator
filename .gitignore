@@ -208,3 +208,8 @@ __marimo__/
 
 # Swap file
 *.swp
+
+# Data file
+*.data
+*.log
+*.old

@@ -17,7 +17,7 @@ class CacheEntry:
         # Add statistics for check performance
 
 class Cache:
-    def __init__(self, cache_size, page_size, ways):
+    def __init__(self, cache_size, page_size, ways, prefetcher):
         self.cache_size = cache_size
         self.page_size = page_size
         self.ways = ways
@@ -30,8 +30,8 @@ class Cache:
         ]
 
         # TODO: Select prefetch algorithm
-        #self.prefetcher = NextNLinePrefetcher(degree=2, page_size=page_size)
-        self.prefetcher = None
+        self.prefetcher = prefetcher
+        #self.prefetcher = None
 
         # For record timestamp
         self.current = 0

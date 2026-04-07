@@ -1,5 +1,5 @@
 class NextNLinePrefetcher:
-    def __init__(self, degree=4, page_size=0x1000):
+    def __init__(self, degree=3, page_size=0x1000):
         self.degree = degree
         self.page_size = page_size
 

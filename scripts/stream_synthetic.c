@@ -5,7 +5,7 @@
 #define MB(x) (x << 20)
 #define GB(x) (x << 30)
 
-#define SIZE MB(512)
+#define SIZE GB(1)
 
 int main()
 {

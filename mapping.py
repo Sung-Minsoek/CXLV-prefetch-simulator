@@ -1,31 +1,23 @@
+from collections import deque
+
 class PhysicalMemBitmap:
     def __init__(self, memory_size, page_size):
-        self.nr_frames = memory_size // page_size
-        self.bitmap = 0
+        self.free_frames = deque(range(0, memory_size, page_size))
 
     def get_free_frame(self):
-        for pfn in range(self.nr_frames):
-            if not (self.bitmap & (1 << pfn)):
-                return pfn
-
-        return -1
-
-    def alloc_frame(self, pfn):
-        if not (self.bitmap & (1 << pfn)):
-            self.bitmap = self.bitmap | (1 << pfn)
-            return 0
+        if self.free_frames:
+            return self.free_frames.popleft()
 
         return -1
 
     def free_frame(self, pfn):
-        self.bitmap = self.bitmap & ~(1 << pfn)
+        self.free_frames.append(pfn)
         return 0
-
 
 class MappingTableEntry:
     def __init__(self):
         self.valid = False
-        self.pa = 0x0
+        self.pfn = 0x0
 
 class MappingTable:
     def __init__(self, memory_size, page_size):
@@ -34,77 +26,105 @@ class MappingTable:
         self.table = {}
         self.bitmap = PhysicalMemBitmap(self.memory_size, self.page_size)
     
-    def find(self, va):
-        return self.table.get(va)
+    def find(self, vpn):
+        return self.table.get(vpn)
 
-    def insert_table(self, va):
+    def insert_table(self, vpn):
         # Get PFN, Make PA
         pfn = self.bitmap.get_free_frame()
-        if pfn < 0 or self.bitmap.alloc_frame(pfn) < 0:
+        if pfn < 0:
             return -1
-
-        pa = pfn * self.page_size
 
         # Create new entry
         entry = MappingTableEntry()
         entry.valid = True
-        entry.pa = pa
+        entry.pfn = pfn
 
         # Insert to table
-        self.table[va] = entry
+        self.table[vpn] = entry
 
         return 0
 
-    def remove_table(self, va):
-        entry = self.find(va)
+    def remove_table(self, vpn):
+        entry = self.find(vpn)
         if not entry:
             return -1
 
-        pa = entry.pa
-        pfn = pa // self.page_size
+        pfn = entry.pfn
+        pfn = pfn // self.page_size
 
         self.bitmap.free_frame(pfn)
 
-        self.table.pop(va)
+        self.table.pop(vpn)
 
         return 0
 
-    def swap_entry(self, va1, va2):
-        self.table[va1], self.table[va2] = self.table[va2], self.table[va1]
+    def swap_entry(self, vpn1, vpn2):
+        self.table[vpn1], self.table[vpn2] = self.table[vpn2], self.table[vpn1]
 
     def shuffle_table(self):
-        vas = sorted(list(self.table.keys()))
+        vpns = sorted(list(self.table.keys()))
 
-        for i in range(0, len(vas), 2):
-            va1 = vas[i]
-            va2 = vas[i + 1]
+        for i in range(0, len(vpns), 2):
+            vpn1 = vpns[i]
 
-            self.swap_entry(va1, va2)
+            if i+2 > len(vpns):
+                break
+
+            vpn2 = vpns[i + 1]
+
+            self.swap_entry(vpn1, vpn2)
 
         return 0
 
-    def debug_show_table(self):
-        for va in sorted(self.table.keys()):
-            entry = self.find(va)
-            pa = entry.pa
+    def debug_show_table(self, show_briefly=False):
 
-            va_hex = f"0x{va:016X}"
-            pa_hex = f"0x{pa:016X}"
+        nr_maps = len(self.table.keys())
+        address_space = nr_maps * self.page_size
+        size = "B"
 
-            print(f"{va_hex} | {pa_hex}")
+        if address_space // (1 << 30) > 0:
+            address_space = address_space / (1 << 30)
+            size = "GB"
+        elif address_space // (1 << 20) > 0:
+            address_space = address_space / (1 << 20)
+            size = "MB"
+        else:
+            address_space = address_space / (1 << 10)
+            size = "KB"
+
+        print("====== Mapping Table ======")
+        print(f" # mappings :  {len(self.table.keys())}")
+        print(f" Size AS    :  {address_space:.3f} {size}")
+
+        if show_briefly:
+            return
+
+        for vpn, entry in self.table.items():
+            pfn = entry.pfn
+
+            #vpn_hex = f"0x{vpn:016X}"
+            #pfn_hex = f"0x{pfn:016X}"
+
+            print(f"0x{vpn:x} | 0x{pfn:x}")
 
 
 if __name__ == "__main__":
-    mt = MappingTable(4096, 256)
+    mem_size = 100 << 10
+
+    mt = MappingTable(mem_size, 0x1000)
 
     print("\ninsert test\n")
     
     for i in range(8):
-        mt.insert_table(i*256)
+        mt.insert_table(i*0x1000+0x7f20000)
+        print(f"0x{i*0x1000+0x7f20000:x}: 0x{mt.find(i*0x1000+0x7f20000).pfn:x}")
 
-    mt.debug_show_table()
+    print(f"0x{17*0x1000+0x7f20000:x}: {mt.find(17*0x1000+0x7f20000)}")
     
+    mt.debug_show_table()
+
     print("\nshuffle test\n")
 
     mt.shuffle_table()
-    mt.debug_show_table()
+    mt.debug_show_table(show_briefly=True)

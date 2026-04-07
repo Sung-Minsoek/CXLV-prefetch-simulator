@@ -3,13 +3,14 @@ import argparse
 
 from cache import *
 from mapping import *
+from prefetch import *
 
 GB = 1 << 30
 MB = 1 << 20
 KB = 1 << 10
 
-MEM_SIZE = 4 * GB
-CACHE_SIZE = 512 * MB
+MEM_SIZE = 16 * GB
+CACHE_SIZE = 128 * MB
 BASE_PAGE = 4 * KB
 HUGE_PAGE = 2 * MB
 WAYS = 4
@@ -19,7 +20,8 @@ LOGGING_PERIOD = 1000
 class MMU:
     def __init__(self, memory_size, cache_size, page_size, ways):
         self.mt = MappingTable(memory_size, page_size)
-        self.cache = Cache(cache_size, BASE_PAGE, ways)
+        self.prefetcher = NextNLinePrefetcher(8, page_size)
+        self.cache = Cache(cache_size, BASE_PAGE, ways, self.prefetcher)
         self.offset_mask = page_size - 1
 
         # For debug and analysis
@@ -50,8 +52,8 @@ class MMU:
         hit_ratio = self.cache.nr_hit / nr_request
         self.hit_ratio_log.append(hit_ratio)
 
-    def debug_show_mapping_table(self):
-        self.mt.debug_show_table()
+    def debug_show_mapping_table(self, show_briefly=False):
+        self.mt.debug_show_table(show_briefly)
 
     def debug_show_cache(self, va):
         vpn = va_mask(va)
@@ -114,12 +116,14 @@ if __name__ == "__main__":
     for va, op in parse(log_path):
         nr_request += 1
 
-        print(f"{nr_request}")
-
         mmu.mmap(va)
+        mmu.access(va, op)
+    
+        if nr_request % LOGGING_PERIOD == 1:
+            mmu.debug_logging_hit_ratio(nr_request)
  
     #mmu.mt.shuffle_table()
-    mmu.debug_show_mapping_table()
+    mmu.debug_show_mapping_table(show_briefly=True)
 
     #for va, op in parse(log_path):
     #    mmu.access(va, op)
@@ -127,9 +131,9 @@ if __name__ == "__main__":
     #    if nr_request % LOGGING_PERIOD == 1:
     #        mmu.debug_logging_hit_ratio(nr_request)
         
-    #mmu.debug_show_cache_total_performance()
+    mmu.debug_show_cache_total_performance()
     #mmu.debug_show_cache_all()
-    #mmu.debug_show_log_hit_ratio()
+    mmu.debug_show_log_hit_ratio()
     #mmu.cache.debug_show_cache_status()
 
     ''' Simulating Start '''

@@ -1,8 +1,8 @@
 #!/bin/bash
 
 xsbench="/home/sms224523/XSBench/openmp-threading/XSBench"
-#workload="${xsbench} -s large -t 1"
-workload="./stream_synthetic"
+workload="${xsbench} -s small -t 1"
+#workload="./stream_synthetic"
 
 load_event="mem_inst_retired.all_loads:ppu"
 store_event="mem_inst_retired.all_stores:ppu"

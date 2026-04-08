@@ -10,18 +10,31 @@ MB = 1 << 20
 KB = 1 << 10
 
 MEM_SIZE = 16 * GB
-CACHE_SIZE = 50 * MB
+CACHE_SIZE = 100 * MB
 BASE_PAGE = 4 * KB
 HUGE_PAGE = 2 * MB
 WAYS = 4
+PREFETCH_DEGREE = 7
+#PREFETCHER_NAME = "NextNLine"
+PREFETCHER_NAME = "BestOffset"
 
-LOGGING_PERIOD = 1000
+LOGGING_PERIOD = 100000
 
 class MMU:
-    def __init__(self, memory_size, cache_size, page_size, ways):
+    def __init__(
+            self, 
+            memory_size, 
+            cache_size, 
+            page_size, 
+            ways, 
+            prefetch_degree,
+            prefetcher_name):
+
         self.mt = MappingTable(memory_size, page_size)
-        self.prefetcher = NextNLinePrefetcher(8, BASE_PAGE)
-        self.cache = Cache(cache_size, BASE_PAGE, ways, self.prefetcher)
+
+        self.cache = Cache(
+                cache_size, BASE_PAGE, ways, prefetch_degree, prefetcher_name)
+        
         self.offset_mask = page_size - 1
 
         # For debug and analysis
@@ -80,6 +93,7 @@ class MMU:
 
     def debug_show_cache_total_performance(self):
         self.cache.debug_show_statistics_all()
+        print(f"  Hit Ratio     :  {self.hit_ratio_log[-1]:.2f}")
 
     def debug_show_log_hit_ratio(self):
         print("====== Hit Ratio ======")
@@ -118,8 +132,10 @@ if __name__ == "__main__":
 
     log_path = os.path.abspath(args.log_path)
 
-    #mmu = MMU(MEM_SIZE, CACHE_SIZE, BASE_PAGE, WAYS)
-    mmu = MMU(MEM_SIZE, CACHE_SIZE, HUGE_PAGE, WAYS)
+    # Base Page
+    #mmu = MMU(MEM_SIZE, CACHE_SIZE, BASE_PAGE, WAYS, PREFETCH_DEGREE, PREFETCHER_NAME)
+    # Huge Page
+    mmu = MMU(MEM_SIZE, CACHE_SIZE, HUGE_PAGE, WAYS, PREFETCH_DEGREE, PREFETCHER_NAME)
 
     ''' Test '''
     nr_request = 0
@@ -142,7 +158,7 @@ if __name__ == "__main__":
         
     mmu.debug_show_cache_total_performance()
     #mmu.debug_show_cache_all()
-    mmu.debug_show_log_hit_ratio()
+    #mmu.debug_show_log_hit_ratio()
     #mmu.cache.debug_show_cache_status()
 
     ''' Simulating Start '''

@@ -1,4 +1,4 @@
-from prefetch import NextNLinePrefetcher
+from prefetch import *
 
 FLASH_READ_LATENCY = 20
 FLASH_WRITE_LATENCY = 250
@@ -17,10 +17,12 @@ class CacheEntry:
         # Add statistics for check performance
 
 class Cache:
-    def __init__(self, cache_size, page_size, ways, prefetcher):
+    def __init__(self, cache_size, page_size, ways, degree, prefetcher_name):
         self.cache_size = cache_size
         self.page_size = page_size
         self.ways = ways
+        self.prefetch_degree = degree
+        self.prefetcher_name = prefetcher_name
 
         self.nr_entry = self.cache_size // self.page_size
         self.nr_set = self.nr_entry // self.ways
@@ -30,8 +32,11 @@ class Cache:
         ]
 
         # TODO: Select prefetch algorithm
-        self.prefetcher = prefetcher
-        #self.prefetcher = None
+        self.prefetcher = None
+        if self.prefetcher_name == "NextNLine":
+            self.prefetcher = NextNLinePrefetcher(self.prefetch_degree, self.page_size)
+        elif self.prefetcher_name == "BestOffset":
+            self.prefetcher = BestOffsetPrefetcher(self.prefetch_degree, self.page_size)
 
         # For record timestamp
         self.current = 0
@@ -71,9 +76,11 @@ class Cache:
     def find_victim(self, index):
         oldest = None
 
-
         for way in range(len(self.cache[index])):
             entry = self.cache[index][way]
+
+            if entry.prefetched == True:
+                return entry
 
             if oldest == None:
                 oldest = entry
@@ -134,12 +141,19 @@ class Cache:
         # Cache Hit
             self.nr_hit += 1
 
+            if op != "prefetch" and entry.prefetched == True:
+                entry.prefetched = False
+
         entry.timestamp = self.current
         
         if op == "write":
             entry.dirty = True
+
         if op == "prefetch":
             entry.prefetched = True
+
+        if self.prefetcher_name == "BestOffset":
+            self.prefetcher.rrq_add_new(pfn)
 
         return 0
     
@@ -148,6 +162,7 @@ class Cache:
         print(f" Size       :  {self.cache_size}")
         print(f" Page Size  :  {self.page_size}")
         print(f" Way        :  {self.ways}")
+        print(f" Degree     :  {self.prefetch_degree}")
         print(f" # Entry    :  {self.nr_entry}")
         print(f" # Set      :  {self.nr_set}")
 

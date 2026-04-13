@@ -1,5 +1,7 @@
 from collections import deque
 
+import random
+
 class PhysicalMemBitmap:
     def __init__(self, memory_size, page_size):
         self.free_frames = deque(range(0, memory_size, page_size))
@@ -69,7 +71,7 @@ class MappingTable:
     def swap_entry(self, vpn1, vpn2):
         self.table[vpn1], self.table[vpn2] = self.table[vpn2], self.table[vpn1]
 
-    def shuffle_table(self):
+    def shuffle_adjacent_table(self):
         vpns = sorted(list(self.table.keys()))
 
         for i in range(0, len(vpns), 2):
@@ -83,6 +85,15 @@ class MappingTable:
             self.swap_entry(vpn1, vpn2)
 
         return 0
+
+    def shuffle_all_table(self):
+        vpns = list(self.table.keys())
+        pfns = list(self.table.values())
+
+        random.shuffle(pfns)
+
+        for i, vpn in enumerate(vpns):
+            self.table[vpn] = pfns[i]
 
     def debug_show_table(self, show_briefly=False):
 
@@ -127,11 +138,11 @@ if __name__ == "__main__":
         mt.insert_table(i*0x1000+0x7f20000)
         print(f"0x{i*0x1000+0x7f20000:x}: 0x{mt.find(i*0x1000+0x7f20000).pfn:x}")
 
-    print(f"0x{17*0x1000+0x7f20000:x}: {mt.find(17*0x1000+0x7f20000)}")
+    print(f"0x{17*0x1000+0x7f20000:x}: {mt.find(17*0x1000+0x7f20000)}\n")
     
     mt.debug_show_table()
 
     print("\nshuffle test\n")
 
-    mt.shuffle_table()
-    mt.debug_show_table(show_briefly=True)
+    mt.shuffle_all_table()
+    mt.debug_show_table(show_briefly=False)

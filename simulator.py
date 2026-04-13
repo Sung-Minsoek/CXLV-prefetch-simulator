@@ -143,8 +143,8 @@ if __name__ == "__main__":
     for va, op in parse(log_path):
         mmu.mmap(va)
 
-    #mmu.mt.shuffle_table()
     mmu.mt.sort_table()
+    mmu.mt.shuffle_all_table()
     mmu.debug_show_mapping_table(show_briefly=True)
     #mmu.debug_show_mapping_table(show_briefly=False)
 

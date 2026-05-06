@@ -209,7 +209,14 @@ __marimo__/
 # Swap file
 *.swp
 
+# Evaluation files
+scripts/
+
 # Data file
 *.data
 *.log
 *.old
+
+# Image file
+*.png
+*.jpg

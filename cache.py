@@ -37,6 +37,8 @@ class Cache:
             self.prefetcher = NextNLinePrefetcher(self.prefetch_degree, self.page_size)
         elif self.prefetcher_name == "BestOffset":
             self.prefetcher = BestOffsetPrefetcher(self.prefetch_degree, self.page_size)
+        elif self.prefetcher_name == "Leap":
+            self.prefetcher = LeapPrefetcher(self.prefetch_degree, self.page_size)
 
         # For record timestamp
         self.current = 0
@@ -103,7 +105,7 @@ class Cache:
             return 0
 
         # Cache Miss 
-        # TODO: Re-ordering the assigne PA.
+        # TODO: Re-ordering the assign PA.
         if not entry:
             entry = self.find_free_entry(index)
 
@@ -144,6 +146,9 @@ class Cache:
             if op != "prefetch" and entry.prefetched == True:
                 entry.prefetched = False
 
+                if self.prefetcher_name == "Leap":
+                    self.prefetcher.inc_nr_prefetch_hit()
+
         entry.timestamp = self.current
         
         if op == "write":
@@ -154,6 +159,8 @@ class Cache:
 
         if self.prefetcher_name == "BestOffset":
             self.prefetcher.rrq_add_new(pfn)
+        elif self.prefetcher_name == "Leap":
+            self.prefetcher.ah_add_new(pfn)
 
         return 0
     

@@ -22,12 +22,14 @@ class MappingTableEntry:
         self.pfn = 0x0
 
 class MappingTable:
-    def __init__(self, memory_size, page_size):
+    def __init__(self, memory_size, page_size, seed=42):
         self.memory_size = memory_size
         self.page_size = page_size
         self.table = {}
         self.bitmap = PhysicalMemBitmap(self.memory_size, self.page_size)
     
+        self.random = random.Random(seed)
+
     def find(self, vpn):
         return self.table.get(vpn)
 
@@ -90,7 +92,7 @@ class MappingTable:
         vpns = list(self.table.keys())
         pfns = list(self.table.values())
 
-        random.shuffle(pfns)
+        self.random.shuffle(pfns)
 
         for i, vpn in enumerate(vpns):
             self.table[vpn] = pfns[i]

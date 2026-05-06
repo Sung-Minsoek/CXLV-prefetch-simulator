@@ -11,14 +11,25 @@ KB = 1 << 10
 
 MEM_SIZE = 16 * GB
 CACHE_SIZE = 100 * MB
+WAYS = 4
+
 BASE_PAGE = 4 * KB
 HUGE_PAGE = 2 * MB
-WAYS = 4
-PREFETCH_DEGREE = 7
-#PREFETCHER_NAME = "NextNLine"
-PREFETCHER_NAME = "BestOffset"
+#PAGE_SIZE = "Base"
+PAGE_SIZE = "Huge"
 
-LOGGING_PERIOD = 100000
+PREFETCH_DEGREE = 8
+PREFETCHER_NAME = "NextNLine"
+#PREFETCHER_NAME = "BestOffset"
+#PREFETCHER_NAME = "Leap"
+
+VP_ALIGN = None
+#VP_ALIGN = "Sort"
+VP_ALIGN = "Shuffled"
+
+LOGGING_PERIOD = 10000
+
+RAND_SEED = 1
 
 class MMU:
     def __init__(
@@ -30,7 +41,7 @@ class MMU:
             prefetch_degree,
             prefetcher_name):
 
-        self.mt = MappingTable(memory_size, page_size)
+        self.mt = MappingTable(memory_size, page_size, seed=RAND_SEED)
 
         self.cache = Cache(
                 cache_size, BASE_PAGE, ways, prefetch_degree, prefetcher_name)
@@ -39,6 +50,9 @@ class MMU:
 
         # For debug and analysis
         self.hit_ratio_log = []
+
+        self.pa_log = []
+        self.va_log = []
 
     def get_vpn(self, va):
         return va & ~self.offset_mask
@@ -58,6 +72,8 @@ class MMU:
 
     def access(self, va, op):
         vpn = self.get_vpn(va)
+        self.va_log.append(vpn)
+
         offset = self.get_offset(va)
         offset = self.remove_base_page_offset(offset)
 
@@ -68,6 +84,8 @@ class MMU:
 
         pfn = mt_entry.pfn
         pfn = pfn + offset
+
+        self.pa_log.append(pfn)
 
         self.cache.access(pfn, op)
 
@@ -93,7 +111,7 @@ class MMU:
 
     def debug_show_cache_total_performance(self):
         self.cache.debug_show_statistics_all()
-        print(f"  Hit Ratio     :  {self.hit_ratio_log[-1]:.2f}")
+        print(f"  Hit Ratio     :  {self.hit_ratio_log[-1]*100:.2f}%")
 
     def debug_show_log_hit_ratio(self):
         print("====== Hit Ratio ======")
@@ -101,6 +119,32 @@ class MMU:
         for index in range(len(self.hit_ratio_log)):
             hit_ratio = self.hit_ratio_log[index]
             print(f"{index * LOGGING_PERIOD}: {hit_ratio:.2f}")
+
+    def debug_show_pa_log(self):
+        n = 0
+
+        print("====== PA Access Log ======")
+
+        for pa in self.pa_log:
+            if n == 5:
+                print("")
+                n = 0
+
+            print(f"0x{pa:0>16x} ", end="")
+            n += 1
+ 
+    def debug_show_va_log(self):
+        n = 0
+
+        print("====== PA Access Log ======")
+
+        for va in self.va_log:
+            if n == 5:
+                print("")
+                n = 0
+
+            print(f"0x{va:0>16x} ", end="")
+            n += 1
 
 
 def parse(file_path):
@@ -123,6 +167,18 @@ def parse(file_path):
                     yield addr, op
                 except ValueError:
                     continue
+def print_simulation_setting(file_path):
+    print(f"====== Settings ======")
+    print(f"  Workload   : {file_path}")
+    print(f"  MEM Size   : {MEM_SIZE}")
+    print(f"  Cache Size : {CACHE_SIZE}")
+    print(f"  Ways       : {WAYS}")
+    print(f"  Page Size  : {PAGE_SIZE}")
+    print(f"  V-P Align  : {VP_ALIGN}")
+    print(f"  Prefetcher : {PREFETCHER_NAME}")
+    print(f"  Degree     : {PREFETCH_DEGREE}")
+    print(f"  Seed       : {RAND_SEED}")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -132,10 +188,12 @@ if __name__ == "__main__":
 
     log_path = os.path.abspath(args.log_path)
 
-    # Base Page
-    #mmu = MMU(MEM_SIZE, CACHE_SIZE, BASE_PAGE, WAYS, PREFETCH_DEGREE, PREFETCHER_NAME)
-    # Huge Page
-    mmu = MMU(MEM_SIZE, CACHE_SIZE, HUGE_PAGE, WAYS, PREFETCH_DEGREE, PREFETCHER_NAME)
+    print_simulation_setting(log_path)
+    
+    if PAGE_SIZE == "Base":
+        mmu = MMU(MEM_SIZE, CACHE_SIZE, BASE_PAGE, WAYS, PREFETCH_DEGREE, PREFETCHER_NAME)
+    else:
+        mmu = MMU(MEM_SIZE, CACHE_SIZE, HUGE_PAGE, WAYS, PREFETCH_DEGREE, PREFETCHER_NAME)
 
     ''' Test '''
     nr_request = 0
@@ -143,8 +201,12 @@ if __name__ == "__main__":
     for va, op in parse(log_path):
         mmu.mmap(va)
 
-    mmu.mt.sort_table()
-    mmu.mt.shuffle_all_table()
+    if VP_ALIGN:
+        mmu.mt.sort_table()
+        print("Sorting...")
+        if VP_ALIGN == "Shuffled":
+            mmu.mt.shuffle_all_table()
+            print("Shuffling...")
     mmu.debug_show_mapping_table(show_briefly=True)
     #mmu.debug_show_mapping_table(show_briefly=False)
 
@@ -155,11 +217,17 @@ if __name__ == "__main__":
 
         if nr_request % LOGGING_PERIOD == 1:
             mmu.debug_logging_hit_ratio(nr_request)
+
+        print(f"\rSimulating {nr_request}", end="")
+    print("")
         
     mmu.debug_show_cache_total_performance()
+    print("")
     #mmu.debug_show_cache_all()
     #mmu.debug_show_log_hit_ratio()
     #mmu.cache.debug_show_cache_status()
+    #mmu.debug_show_pa_log()
+    #mmu.debug_show_va_log()
 
     ''' Simulating Start '''
     #for addr in parse(log_path):

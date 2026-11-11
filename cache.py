@@ -3,6 +3,7 @@ from prefetch import *
 FLASH_READ_LATENCY = 20
 FLASH_WRITE_LATENCY = 250
 GB = 1 << 30
+MB = 1 << 20
 
 class CacheEntry:
     def __init__(self):
@@ -31,6 +32,14 @@ class Cache:
             [CacheEntry() for _ in range(self.ways)] for _ in range(self.nr_set)
         ]
 
+        self.set_info = [
+            { 
+              "nr_hit"  : 0, 
+              "nr_miss"  : 0, 
+              "nr_evict" : 0,
+            } for _ in range(self.nr_set)
+        ]
+
         # TODO: Select prefetch algorithm
         self.prefetcher = None
         if self.prefetcher_name == "NextNLine":
@@ -53,7 +62,21 @@ class Cache:
         self.nr_evict = 0
 
         self.nr_hit = 0
+        self.nr_miss = 0
         self.nr_cache_pollution = 0
+
+        assert self.nr_set & (self.nr_set - 1) == 0, "# of cache sets must be a power of 2."
+        self.set_bit = self.nr_set.bit_length() - 1
+        self.set_mask = (1 << self.set_bit) - 1
+    
+    def inc_set_nr_hit(self, index):
+        self.set_info[index]["nr_hit"] += 1
+    
+    def inc_set_nr_miss(self, index):
+        self.set_info[index]["nr_miss"] += 1
+
+    def inc_set_nr_evict(self, index):
+        self.set_info[index]["nr_evict"] += 1
 
     def find_free_entry(self, index):        
         for way in range(len(self.cache[index])):
@@ -97,7 +120,11 @@ class Cache:
     def access(self, pfn, op):
         self.current += 1
 
-        index = pfn % self.nr_set
+        # TODO: Clean up PFN and PA conflict in code.
+        frame = pfn // self.page_size
+        index = frame % self.nr_set         # Quick fix, variable name mismatch.
+        #index = (frame ^ (frame >> self.set_bit)) & self.set_mask       # XOR Hashing
+
         entry = self.find_entry(index, pfn)
 
         # In prefetching, but target address is already in cache, Just return.
@@ -109,6 +136,9 @@ class Cache:
         if not entry:
             entry = self.find_free_entry(index)
 
+            self.nr_miss += 1
+            self.inc_set_nr_miss(index)
+            
             if entry:
                 entry.pfn = pfn
                 entry.valid = True
@@ -127,6 +157,7 @@ class Cache:
                 entry.prefetched = False
 
                 self.nr_evict += 1
+                self.inc_set_nr_evict(index)
 
             if op == "read":
                 self.nr_flash_read += 1
@@ -142,6 +173,7 @@ class Cache:
         else:
         # Cache Hit
             self.nr_hit += 1
+            self.inc_set_nr_hit(index)
 
             if op != "prefetch" and entry.prefetched == True:
                 entry.prefetched = False
@@ -210,6 +242,32 @@ class Cache:
         print(f"  # Evict       :  {self.nr_evict}")
         print(f"  # Hit         :  {self.nr_hit}")
         print(f"  Total Latency :  {self.total_latency}")
+
+    def debug_show_histogram(self, feature):
+        print(f"====== Histogram {feature} ======")
+
+        print(f"Set_Index\t{feature}")
+        for index in range(self.nr_set):
+            print(f"{index}\t{self.set_info[index][feature]}")
+ 
+    def debug_show_histogram_all(self):
+        print(f"====== Histogram ALL ======")
+
+        print(f"Set_Index\tHit\tMiss\tEvict")
+        for index in range(self.nr_set):
+            print(f"{index}\t{self.set_info[index]['nr_hit']}\t{self.set_info[index]['nr_miss']}\t{self.set_info[index]['nr_evict']}")
+
+    def debug_save_histogram_csv(self, filename="cache_set_distribution.csv"):
+        with open(filename, 'w') as f:
+            f.write("Set_Index,Hit,Miss,Evict\n")
+
+            for index in range(self.nr_set):
+                hit = self.set_info[index]['nr_hit']
+                miss = self.set_info[index]['nr_miss']
+                evict = self.set_info[index]['nr_evict']
+
+                f.write(f"{index},{hit},{miss},{evict}\n")
+
 
 if __name__ == "__main__":
     
@@ -280,8 +338,8 @@ if __name__ == "__main__":
     """
 
     """ Prefetch test """
-    cache_size = 1 * GB
-    c = Cache(cache_size, 0x1000, 4)
+    cache_size = 1 * MB
+    c = Cache(cache_size, 0x1000, 4, 8, "NextNLine")
 
     c.access(0x0000, "read")
 
@@ -291,3 +349,4 @@ if __name__ == "__main__":
 
     c.debug_show_statistics_all()
     c.debug_show_cache_set_all()
+    c.debug_show_histogram("nr_evict")

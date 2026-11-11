@@ -9,14 +9,14 @@ GB = 1 << 30
 MB = 1 << 20
 KB = 1 << 10
 
-MEM_SIZE = 16 * GB
-CACHE_SIZE = 100 * MB
+MEM_SIZE = 64 * GB
+CACHE_SIZE = 4 * GB
 WAYS = 4
 
 BASE_PAGE = 4 * KB
 HUGE_PAGE = 2 * MB
-#PAGE_SIZE = "Base"
-PAGE_SIZE = "Huge"
+PAGE_SIZE = "Base"
+#PAGE_SIZE = "Huge"
 
 PREFETCH_DEGREE = 8
 PREFETCHER_NAME = "NextNLine"
@@ -24,12 +24,16 @@ PREFETCHER_NAME = "NextNLine"
 #PREFETCHER_NAME = "Leap"
 
 VP_ALIGN = None
-#VP_ALIGN = "Sort"
-VP_ALIGN = "Shuffled"
+VP_ALIGN = "Sort"
+#VP_ALIGN = "Shuffled"
+
+SHOW_HISTO = True
+#SHOW_HISTO = False
+HISTO_FEAT = "ALL"
 
 LOGGING_PERIOD = 10000
 
-RAND_SEED = 1
+RAND_SEED = 42
 
 class MMU:
     def __init__(
@@ -146,6 +150,15 @@ class MMU:
             print(f"0x{va:0>16x} ", end="")
             n += 1
 
+    def debug_show_histogram(self, feature):
+        if feature == "ALL":
+            self.cache.debug_show_histogram_all()
+        else:
+            self.cache.debug_show_histogram(feature)
+
+    def debug_save_histogram_csv(self, filename="cache_set_histogram.csv"):
+        self.cache.debug_save_histogram_csv()
+
 
 def parse(file_path):
     with open(file_path, 'r') as file:
@@ -153,9 +166,9 @@ def parse(file_path):
             row = line.strip().split()
 
             if len(row) >= 3:
-                if "all_loads" in line:
+                if "load_l3miss_dram" in line:
                     op = "read"
-                elif "all_stores" in line:
+                elif "store_all" in line:
                     op = "write"
                 else:
                     continue
@@ -167,6 +180,8 @@ def parse(file_path):
                     yield addr, op
                 except ValueError:
                     continue
+
+
 def print_simulation_setting(file_path):
     print(f"====== Settings ======")
     print(f"  Workload   : {file_path}")
@@ -182,11 +197,22 @@ def print_simulation_setting(file_path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("log_path")
+    parser.add_argument("log_path", 
+                        help="The path of trace log file")
+    parser.add_argument("--page-size", choices=["Base", "Huge"], 
+                        default="Base", help="Mapping size")
+    parser.add_argument("--prefetcher", choices=["NextNLine", "BestOffset"], 
+                        default="NextNLine", help="Prefetcher")
+    parser.add_argument("--align", choices=["Sort", "Shuffled"],
+                        default="Sort", help="Status of V-P align")
 
     args = parser.parse_args()
 
     log_path = os.path.abspath(args.log_path)
+
+    PAGE_SIZE = args.page_size
+    PREFETCHER_NAME = args.prefetcher
+    VP_ALIGN = args.align
 
     print_simulation_setting(log_path)
     
@@ -218,7 +244,7 @@ if __name__ == "__main__":
         if nr_request % LOGGING_PERIOD == 1:
             mmu.debug_logging_hit_ratio(nr_request)
 
-        print(f"\rSimulating {nr_request}", end="")
+        #print(f"\rSimulating {nr_request}", end="")
     print("")
         
     mmu.debug_show_cache_total_performance()
@@ -229,6 +255,11 @@ if __name__ == "__main__":
     #mmu.debug_show_pa_log()
     #mmu.debug_show_va_log()
 
+    if SHOW_HISTO:
+        #mmu.debug_show_histogram(HISTO_FEAT)
+        mmu.debug_save_histogram_csv()
+        print("Save Histogram Done")
+    
     ''' Simulating Start '''
     #for addr in parse(log_path):
     #mmu.access(0x1000, "read")

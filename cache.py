@@ -104,8 +104,8 @@ class Cache:
         for way in range(len(self.cache[index])):
             entry = self.cache[index][way]
 
-            if entry.prefetched == True:
-                return entry
+            #if entry.prefetched == True:
+            #    return entry
 
             if oldest == None:
                 oldest = entry
@@ -122,8 +122,8 @@ class Cache:
 
         # TODO: Clean up PFN and PA conflict in code.
         frame = pfn // self.page_size
-        index = frame % self.nr_set         # Quick fix, variable name mismatch.
-        #index = (frame ^ (frame >> self.set_bit)) & self.set_mask       # XOR Hashing
+        #index = frame % self.nr_set         # Quick fix, variable name mismatch.
+        index = (frame ^ (frame >> self.set_bit)) & self.set_mask       # XOR Hashing
 
         entry = self.find_entry(index, pfn)
 

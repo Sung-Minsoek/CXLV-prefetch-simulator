@@ -31,6 +31,8 @@ SHOW_HISTO = True
 #SHOW_HISTO = False
 HISTO_FEAT = "ALL"
 
+DEBUG = False
+
 LOGGING_PERIOD = 10000
 
 RAND_SEED = 42
@@ -76,7 +78,8 @@ class MMU:
 
     def access(self, va, op):
         vpn = self.get_vpn(va)
-        self.va_log.append(vpn)
+        if DEBUG == True:
+            self.va_log.append(vpn)
 
         offset = self.get_offset(va)
         offset = self.remove_base_page_offset(offset)
@@ -89,7 +92,8 @@ class MMU:
         pfn = mt_entry.pfn
         pfn = pfn + offset
 
-        self.pa_log.append(pfn)
+        if DEBUG == True:
+            self.pa_log.append(pfn)
 
         self.cache.access(pfn, op)
 
@@ -266,6 +270,9 @@ if __name__ == "__main__":
     #mmu.access(0x2000, "read")
     #mmu.access(0x3000, "read")
 
+    #mmu.debug_show_pa_log()
+    #mmu.debug_show_va_log()
+    
     #mmu.debug_show_mapping_table()
     #mmu.debug_show_cache(0x1000)
     #mmu.debug_show_cache(0x2000)
